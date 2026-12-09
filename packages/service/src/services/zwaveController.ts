@@ -13,6 +13,7 @@ import {
     DeviceType,
     DeviceStatus,
     IDeviceInfo,
+    IDeviceStateEvent,
     IDevicePower,
     IDeviceLink,
     IDeviceBattery,
@@ -254,6 +255,11 @@ export class ZWaveController {
     private pendingInclusionPin: string | undefined;
     private lastRebuildResult: ReadonlyMap<number, string> | undefined;
 
+    // Who is told when a switch or dimmer changes, and the last state told
+    // for each node so a repeated report is told once
+    private readonly deviceStateListeners = new Set<(event: IDeviceStateEvent) => void>();
+    private readonly lastDeviceStates = new Map<number, string>();
+
     constructor(server: FastifyInstance, serialPort: string, storagePath: string, keys: ISecurityKeys) {
         this.server = server;
         this.serialPort = serialPort;
@@ -336,6 +342,17 @@ export class ZWaveController {
 
     public isReady(): boolean {
         return this.ready;
+    }
+
+    // Calls the listener whenever a switch or dimmer's cached on/off state or
+    // level changes, whatever changed it: a command sent from here, a report
+    // from the device, a verification poll. Returns the way to stop.
+    public onDeviceState(listener: (event: IDeviceStateEvent) => void): () => void {
+        this.deviceStateListeners.add(listener);
+
+        return () => {
+            this.deviceStateListeners.delete(listener);
+        };
     }
 
     //
@@ -1096,5 +1113,41 @@ export class ZWaveController {
         node.on('dead', (deadNode) => {
             this.server.log.warn({ tags: [ControllerName] }, `Node ${deadNode.id} is dead`);
         });
+
+        // The driver's cache of a switch's current value changed
+        const onValue = (changedNode: ZWaveNode, args: { commandClass: number; property: string | number }): void => {
+            if (args.property !== 'currentValue' || (args.commandClass !== CommandClasses['Binary Switch'] && args.commandClass !== CommandClasses['Multilevel Switch'])) {
+                return;
+            }
+
+            this.tellDeviceState(changedNode);
+        };
+
+        node.on('value added', onValue);
+        node.on('value updated', onValue);
+    }
+
+    private tellDeviceState(node: ZWaveNode): void {
+        const info = this.describeNode(node);
+        if (info.on === undefined) {
+            return;
+        }
+
+        const event: IDeviceStateEvent = {
+            nodeId: node.id,
+            on: info.on,
+            ...(info.level === undefined ? {} : { level: info.level })
+        };
+
+        const signature = JSON.stringify(event);
+        if (this.lastDeviceStates.get(node.id) === signature) {
+            return;
+        }
+
+        this.lastDeviceStates.set(node.id, signature);
+
+        for (const listener of this.deviceStateListeners) {
+            listener(event);
+        }
     }
 }

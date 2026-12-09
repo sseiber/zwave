@@ -6,6 +6,7 @@ export {
     DeviceStatus,
     DeviceAction,
     IDeviceInfo,
+    IDeviceStateEvent,
     IDevicePower,
     IDeviceLink,
     IDeviceBattery,

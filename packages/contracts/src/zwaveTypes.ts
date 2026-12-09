@@ -66,6 +66,15 @@ export interface IDeviceBattery {
     isLow?: boolean;
 }
 
+// A switch or dimmer whose on/off state or level changed, as sent on the
+// server-sent event stream GET /api/v1/events (event name "device")
+export interface IDeviceStateEvent {
+    nodeId: number;
+    on: boolean;
+    // 0-100, dimmers only
+    level?: number;
+}
+
 export interface IDeviceInfo {
     nodeId: number;
     name: string;

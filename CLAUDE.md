@@ -53,7 +53,8 @@ Build tooling (`docker/`, `configs/imageConfig.json`, root `.scripts/dockerBuild
      (`describeConfigParam` + `listConfigParams`/`setConfigParam`), and mesh
      maintenance (re-interview via `node.refreshInfo`; route rebuild via
      `controller.rebuildNodeRoutes`/`beginRebuildingRoutes`)
-   - `wireNodeEvents` handles only `ready`/`dead`
+   - `wireNodeEvents` handles `ready`/`dead`, and `value added`/`value updated` of a
+     switch's `currentValue`, which `onDeviceState()` listeners are told (the events route)
 
 3. **Z-Wave Service** (`services/zwave.ts`)
    - `fastify-plugin` decorating `server.zwaveService`
@@ -230,6 +231,13 @@ Prefix `/api/v1`. Envelope: `{ succeeded, statusCode, message, data? }`.
   (`readDevice` → `node.pollValue` on `currentValue`), for a caller that needs the
   state as it is now (a wall press on a device that never reports). It costs a radio
   exchange and fails (500) when the device does not answer, so keep it out of polling.
+- `GET /events` — a server-sent event stream (`text/event-stream`, `routes/events.ts`)
+  of what changes, so a client need not poll. One event: `device`, with an
+  `IDeviceStateEvent` (`{ nodeId, on, level? }`), sent when the cached on/off state
+  or level of a switch or dimmer changes, whatever changed it (a command, the
+  device's own report, a verification poll); a repeat of the same state is sent
+  once. Changes only: read `GET /devices` for the current state on connecting. A
+  comment line every 20 s keeps the stream alive; open streams are ended at shutdown
 - `PUT /devices/:nodeId` `{ name }` — rename a device; the name is stored in the
   zwave-js network cache (not on the device), so it survives restarts with the storage
   volume. Empty string clears it (UI falls back to `Node <id>`).
