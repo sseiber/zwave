@@ -5,6 +5,7 @@ import {
 import fp from 'fastify-plugin';
 import {
     DeviceAction,
+    IDeviceStateEvent,
     IInclusionRequest,
     IServiceResponse,
     ISceneDevice,
@@ -55,6 +56,11 @@ class ZWaveService {
 
     public async shutdown(): Promise<void> {
         await this.controller.destroy();
+    }
+
+    // Unwrapped, like the telemetry: the events route streams these
+    public onDeviceState(listener: (event: IDeviceStateEvent) => void): () => void {
+        return this.controller.onDeviceState(listener);
     }
 
     // Raw driver telemetry for the health service. Returned unwrapped (no
